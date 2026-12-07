@@ -34,7 +34,7 @@ The project is currently under active development. The current implementation in
 - OBJ and GLB model assets
 - Material and texture resources
 
-**Note:** The current locomotion controller is experimental. Walking stability and movement performance still need further improvement.
+**Note:** The gait controller computes foot targets from the body position and a low-pass filtered body orientation, which keeps height/attitude self-correcting without injecting gait-frequency jitter into the feet. Swing trajectories use a cosine vertical profile with zero touchdown velocity to eliminate landing impacts. Forward, backward, turning and spinning have been validated in 30-second simulation runs. Gait parameters (`GAIT_PERIOD`, `STEP_LENGTH`, `STEP_HEIGHT`, `BACKWARD_STRIDE_SCALE`, `TURN_GAIN`, `ORIENTATION_FILTER`, PD gains) can be tuned in `robot/robot_controller.py`.
 
 ## Requirements
 
@@ -199,7 +199,7 @@ The `.venv` directory is a local Python virtual environment and is excluded from
 - [x] Laikago robot model loading
 - [x] Basic standing posture control
 - [x] Keyboard movement control
-- [ ] Improve locomotion stability
+- [x] Improve locomotion stability (validated in simulation)
 - [ ] Add more movement modes
 - [ ] Improve robot state monitoring
 
@@ -287,7 +287,7 @@ Released under the [MIT License](LICENSE).
 - OBJ 和 GLB 三维模型资源
 - 模型材质与纹理文件
 
-**注意：** 当前机器人运动控制器仍处于实验阶段，行走稳定性和运动表现还有待进一步优化。
+**注意：** 当前步态基于机身位置与低通滤波后的机身姿态计算脚掌目标：既保留机身对落脚点的高度自校正，又不把步态频率的抖动注入脚掌。摆动相垂直方向采用余弦轨迹，落地瞬间速度为零，消除落地冲击。前进、后退、转向和原地旋转均已通过 30 秒连续仿真验证。步态参数（`GAIT_PERIOD`、`STEP_LENGTH`、`STEP_HEIGHT`、`BACKWARD_STRIDE_SCALE`、`TURN_GAIN`、`ORIENTATION_FILTER` 及 PD 增益）可在 `robot/robot_controller.py` 中调整。
 
 ## 环境要求
 
@@ -452,7 +452,7 @@ AI-Virtual-Robot-Assistant/
 - [x] Laikago 机器人模型加载
 - [x] 基础站立姿态控制
 - [x] 键盘运动控制
-- [ ] 提高机器人行走稳定性
+- [x] 提高机器人行走稳定性（已在仿真中验证）
 - [ ] 增加更多运动模式
 - [ ] 完善机器人状态监测
 
