@@ -1,11 +1,9 @@
-
 from pathlib import Path
 import sys
 import time
 import threading
 import queue
 
-import onnxruntime as ort
 import pybullet as p
 import cv2
 import numpy as np
@@ -22,36 +20,25 @@ if str(PROJECT_ROOT) not in sys.path:
 
 
 # ==========================================
-# 2. 导入统一控制接口
+# 2. 导入统一控制接口与共享视觉模块
 # ==========================================
 
+from config import PLANT_MODEL, pybullet_asset_path, require_file
 from robot.robot_controller import RobotController
 from robot.keyboard_controller import KeyboardController
+from vision.object_detection import (
+    CLASSES as YOLO_CLASSES,
+    detect_objects,
+    draw_detections,
+    get_session,
+)
 
 
 # ==========================================
 # 3. YOLO 模型初始化
 # ==========================================
 
-YOLO_MODEL_PATH = (
-    PROJECT_ROOT
-    / "vision"
-    / "models"
-    / "yolov8n.onnx"
-)
-
-if not YOLO_MODEL_PATH.exists():
-    raise FileNotFoundError(
-        "找不到 YOLO 模型: {}".format(YOLO_MODEL_PATH)
-    )
-
-yolo_session = ort.InferenceSession(
-    str(YOLO_MODEL_PATH),
-    providers=["CPUExecutionProvider"]
-)
-
-yolo_input_name = yolo_session.get_inputs()[0].name
-
+get_session()
 print("YOLO 模型加载成功")
 
 
@@ -96,17 +83,11 @@ print("=" * 40)
 # 6. 加载真实盆栽模型
 # ==========================================
 
-PLANT_MODEL_DIR = Path(r"C:\robot_assets\plant")
+plant_model_file = pybullet_asset_path(PLANT_MODEL)
 
-plant_model_file = (
-    PLANT_MODEL_DIR / "plant_pybullet.obj"
-)
-
-if not plant_model_file.exists():
+if not plant_model_file.is_file():
     robot.close()
-    raise FileNotFoundError(
-        "找不到盆栽模型: {}".format(plant_model_file)
-    )
+    require_file(plant_model_file, "盆栽模型 plant_pybullet.obj")
 
 plant_visual = p.createVisualShape(
     shapeType=p.GEOM_MESH,
@@ -128,230 +109,12 @@ plant = p.createMultiBody(
 print("盆栽模型加载成功，模型ID:", plant)
 
 
-# ==========================================
-# 7. YOLO 类别
-# ==========================================
-
-YOLO_CLASSES = [
-    "person", "bicycle", "car", "motorcycle", "airplane",
-    "bus", "train", "truck", "boat", "traffic light",
-    "fire hydrant", "stop sign", "parking meter", "bench",
-    "bird", "cat", "dog", "horse", "sheep", "cow",
-    "elephant", "bear", "zebra", "giraffe", "backpack",
-    "umbrella", "handbag", "tie", "suitcase", "frisbee",
-    "skis", "snowboard", "sports ball", "kite", "baseball bat",
-    "baseball glove", "skateboard", "surfboard", "tennis racket",
-    "bottle", "wine glass", "cup", "fork", "knife", "spoon",
-    "bowl", "banana", "apple", "sandwich", "orange",
-    "broccoli", "carrot", "hot dog", "pizza", "donut",
-    "cake", "chair", "couch", "potted plant", "bed",
-    "dining table", "toilet", "tv", "laptop", "mouse",
-    "remote", "keyboard", "cell phone", "microwave", "oven",
-    "toaster", "sink", "refrigerator", "book", "clock",
-    "vase", "scissors", "teddy bear", "hair drier", "toothbrush"
-]
-
-YOLO_CONF_THRESHOLD = 0.35
-YOLO_IOU_THRESHOLD = 0.45
+# YOLO 类别、预处理、检测与绘制已统一由 vision/object_detection.py 提供。
+# 本文件只负责仿真中的摄像头采集、距离估算与结果展示。
 
 
 # ==========================================
-# 8. YOLO 图片预处理
-# ==========================================
-
-def yolo_preprocess(image):
-
-    height, width = image.shape[:2]
-    input_size = 640
-
-    scale = min(
-        input_size / width,
-        input_size / height
-    )
-
-    new_width = int(round(width * scale))
-    new_height = int(round(height * scale))
-
-    resized = cv2.resize(
-        image,
-        (new_width, new_height)
-    )
-
-    padded = np.full(
-        (input_size, input_size, 3),
-        114,
-        dtype=np.uint8
-    )
-
-    pad_x = (input_size - new_width) // 2
-    pad_y = (input_size - new_height) // 2
-
-    padded[
-        pad_y:pad_y + new_height,
-        pad_x:pad_x + new_width
-    ] = resized
-
-    rgb = cv2.cvtColor(
-        padded,
-        cv2.COLOR_BGR2RGB
-    )
-
-    tensor = rgb.transpose(2, 0, 1)
-    tensor = tensor.astype(np.float32) / 255.0
-    tensor = np.expand_dims(tensor, axis=0)
-
-    return tensor, scale, pad_x, pad_y
-
-
-# ==========================================
-# 9. YOLO 目标检测
-# ==========================================
-
-def yolo_detect(image):
-
-    tensor, scale, pad_x, pad_y = yolo_preprocess(image)
-
-    outputs = yolo_session.run(
-        None,
-        {yolo_input_name: tensor}
-    )
-
-    predictions = outputs[0][0].T
-
-    class_scores_all = predictions[:, 4:]
-
-    max_confidence = float(
-        np.max(class_scores_all)
-    )
-
-    best_index = int(
-        np.argmax(
-            np.max(class_scores_all, axis=1)
-        )
-    )
-
-    best_class_id = int(
-        np.argmax(class_scores_all[best_index])
-    )
-
-    print(
-        "YOLO最高置信度：{:.4f}，类别：{}".format(
-            max_confidence,
-            YOLO_CLASSES[best_class_id]
-        )
-    )
-
-    boxes = []
-    scores = []
-    class_ids = []
-
-    image_height, image_width = image.shape[:2]
-
-    for prediction in predictions:
-
-        class_scores = prediction[4:]
-
-        class_id = int(np.argmax(class_scores))
-        confidence = float(class_scores[class_id])
-
-        if confidence < YOLO_CONF_THRESHOLD:
-            continue
-
-        center_x, center_y, box_width, box_height = prediction[:4]
-
-        x1 = center_x - box_width / 2
-        y1 = center_y - box_height / 2
-        x2 = center_x + box_width / 2
-        y2 = center_y + box_height / 2
-
-        x1 = (x1 - pad_x) / scale
-        y1 = (y1 - pad_y) / scale
-        x2 = (x2 - pad_x) / scale
-        y2 = (y2 - pad_y) / scale
-
-        x1 = max(0, min(int(x1), image_width - 1))
-        y1 = max(0, min(int(y1), image_height - 1))
-        x2 = max(0, min(int(x2), image_width - 1))
-        y2 = max(0, min(int(y2), image_height - 1))
-
-        if x2 <= x1 or y2 <= y1:
-            continue
-
-        boxes.append([
-            x1,
-            y1,
-            x2 - x1,
-            y2 - y1
-        ])
-
-        scores.append(confidence)
-        class_ids.append(class_id)
-
-    indices = cv2.dnn.NMSBoxes(
-        boxes,
-        scores,
-        YOLO_CONF_THRESHOLD,
-        YOLO_IOU_THRESHOLD
-    )
-
-    results = []
-
-    if len(indices) > 0:
-
-        for index in np.array(indices).flatten():
-
-            results.append({
-                "box": boxes[index],
-                "class_id": class_ids[index],
-                "confidence": scores[index]
-            })
-
-    return results
-
-
-# ==========================================
-# 10. 绘制目标检测结果
-# ==========================================
-
-def yolo_draw(image, results):
-
-    for result in results:
-
-        x, y, width, height = result["box"]
-
-        class_id = result["class_id"]
-        confidence = result["confidence"]
-
-        label = YOLO_CLASSES[class_id]
-
-        cv2.rectangle(
-            image,
-            (x, y),
-            (x + width, y + height),
-            (0, 255, 0),
-            2
-        )
-
-        text = "{} {:.2f}".format(
-            label,
-            confidence
-        )
-
-        cv2.putText(
-            image,
-            text,
-            (x, max(y - 10, 20)),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.55,
-            (0, 255, 0),
-            2
-        )
-
-    return image
-
-
-# ==========================================
-# 11. 摄像头参数
+# 7. 摄像头参数
 # ==========================================
 
 IMAGE_WIDTH = 640
@@ -518,7 +281,7 @@ def yolo_worker():
         try:
 
             # YOLO 推理只在后台线程执行
-            results = yolo_detect(image)
+            results = detect_objects(image)
 
             # 计算每个目标的距离
             for result in results:
@@ -755,7 +518,7 @@ try:
 
             display_image = last_rgb.copy()
 
-            display_image = yolo_draw(
+            display_image = draw_detections(
                 display_image,
                 display_results
             )

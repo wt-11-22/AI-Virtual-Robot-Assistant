@@ -1,20 +1,27 @@
+"""YOLOv8n 目标检测（ONNX Runtime）。
+
+预处理、检测、绘制函数可被其他模块直接复用；
+模型采用懒加载，导入本模块时不会立即占用资源。
+"""
+
+import sys
+from pathlib import Path
 
 import cv2
 import numpy as np
 import onnxruntime as ort
 
+# 直接运行本脚本时也能导入项目根目录的 config
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from config import YOLO_MODEL, require_file
+
+
 # ==========================================
-# 1. 加载 YOLOv8n ONNX 模型
+# 1. YOLO 类别与阈值
 # ==========================================
-
-MODEL_PATH = "vision/models/yolov8n.onnx"
-
-session = ort.InferenceSession(
-    MODEL_PATH,
-    providers=["CPUExecutionProvider"]
-)
-
-input_name = session.get_inputs()[0].name
 
 # COCO 数据集的 80 个类别
 CLASSES = [
@@ -39,6 +46,26 @@ CLASSES = [
 CONF_THRESHOLD = 0.35
 IOU_THRESHOLD = 0.45
 
+INPUT_SIZE = 640
+
+_session = None
+_input_name = None
+
+
+def get_session():
+    """懒加载 YOLO 推理会话。"""
+    global _session, _input_name
+
+    if _session is None:
+        require_file(YOLO_MODEL, "YOLO 模型 yolov8n.onnx")
+        _session = ort.InferenceSession(
+            str(YOLO_MODEL),
+            providers=["CPUExecutionProvider"]
+        )
+        _input_name = _session.get_inputs()[0].name
+
+    return _session
+
 
 # ==========================================
 # 2. 图片预处理
@@ -47,11 +74,8 @@ IOU_THRESHOLD = 0.45
 def preprocess(image):
     height, width = image.shape[:2]
 
-    # YOLO 输入尺寸
-    input_size = 640
-
     # 等比例缩放，避免图片变形
-    scale = min(input_size / width, input_size / height)
+    scale = min(INPUT_SIZE / width, INPUT_SIZE / height)
 
     new_width = int(width * scale)
     new_height = int(height * scale)
@@ -61,15 +85,15 @@ def preprocess(image):
         (new_width, new_height)
     )
 
-    # 填充黑边
+    # 填充灰边（YOLO 惯例色值 114）
     padded = np.full(
-        (input_size, input_size, 3),
+        (INPUT_SIZE, INPUT_SIZE, 3),
         114,
         dtype=np.uint8
     )
 
-    pad_x = (input_size - new_width) // 2
-    pad_y = (input_size - new_height) // 2
+    pad_x = (INPUT_SIZE - new_width) // 2
+    pad_y = (INPUT_SIZE - new_height) // 2
 
     padded[
         pad_y:pad_y + new_height,
@@ -82,11 +106,9 @@ def preprocess(image):
         cv2.COLOR_BGR2RGB
     )
 
-    # HWC 转 CHW，并归一化
+    # HWC 转 CHW，归一化，增加 batch 维度
     input_tensor = image_rgb.transpose(2, 0, 1)
     input_tensor = input_tensor.astype(np.float32) / 255.0
-
-    # 增加 batch 维度
     input_tensor = np.expand_dims(input_tensor, axis=0)
 
     return input_tensor, scale, pad_x, pad_y
@@ -97,12 +119,14 @@ def preprocess(image):
 # ==========================================
 
 def detect_objects(image):
+    """返回检测结果列表，每项包含 label / class_id / confidence / box。"""
+    session = get_session()
 
     input_tensor, scale, pad_x, pad_y = preprocess(image)
 
     outputs = session.run(
         None,
-        {input_name: input_tensor}
+        {_input_name: input_tensor}
     )
 
     predictions = outputs[0][0].T
@@ -110,6 +134,8 @@ def detect_objects(image):
     boxes = []
     scores = []
     class_ids = []
+
+    image_height, image_width = image.shape[:2]
 
     for prediction in predictions:
 
@@ -135,8 +161,6 @@ def detect_objects(image):
         x2 = (x2 - pad_x) / scale
         y2 = (y2 - pad_y) / scale
 
-        image_height, image_width = image.shape[:2]
-
         x1 = max(0, min(int(x1), image_width - 1))
         y1 = max(0, min(int(y1), image_height - 1))
         x2 = max(0, min(int(x2), image_width - 1))
@@ -148,6 +172,10 @@ def detect_objects(image):
         boxes.append([x1, y1, x2 - x1, y2 - y1])
         scores.append(confidence)
         class_ids.append(class_id)
+
+    # 没有候选框时直接返回，跳过 NMS
+    if not boxes:
+        return []
 
     # 非极大值抑制：去除同一物体的重复检测框
     indices = cv2.dnn.NMSBoxes(
@@ -166,10 +194,9 @@ def detect_objects(image):
             class_id = class_ids[index]
             confidence = scores[index]
 
-            label = CLASSES[class_id]
-
             results.append({
-                "label": label,
+                "label": CLASSES[class_id],
+                "class_id": class_id,
                 "confidence": confidence,
                 "box": [x, y, w, h]
             })
@@ -182,11 +209,14 @@ def detect_objects(image):
 # ==========================================
 
 def draw_detections(image, results):
-
     for result in results:
 
         x, y, w, h = result["box"]
-        label = result["label"]
+        label = (
+            result["label"]
+            if "label" in result
+            else CLASSES[result["class_id"]]
+        )
         confidence = result["confidence"]
 
         cv2.rectangle(
@@ -236,7 +266,6 @@ if __name__ == "__main__":
             break
 
         results = detect_objects(frame)
-
         frame = draw_detections(frame, results)
 
         cv2.imshow("YOLO Object Detection", frame)

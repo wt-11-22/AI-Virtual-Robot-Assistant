@@ -1,7 +1,23 @@
 
 import time
 import math
+import sys
+from pathlib import Path
+
 import pybullet as p
+
+# 直接运行子目录脚本时也能导入项目根目录的 config
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from config import (
+    LAIKAGO_URDF,
+    PLANE_URDF,
+    PYBULLET_DATA_DIR,
+    USE_GUI,
+    require_file,
+)
 
 
 class RobotController:
@@ -75,13 +91,16 @@ class RobotController:
     # 1. 启动仿真
     # ======================================
 
-    def start(self):
+    def start(self, gui=None):
 
         if self.started:
             print("机器人已经启动")
             return
 
-        self.physics_client = p.connect(p.GUI)
+        use_gui = USE_GUI if gui is None else gui
+        self.physics_client = p.connect(
+            p.GUI if use_gui else p.DIRECT
+        )
 
         if self.physics_client < 0:
             self.physics_client = None
@@ -89,16 +108,17 @@ class RobotController:
 
         try:
 
-            # 使用原项目的 PyBullet 数据目录
-            p.setAdditionalSearchPath(
-                r"C:\pybullet_data"
-            )
+            # 使用统一配置解析出的资源路径
+            require_file(PLANE_URDF, "地面模型 plane.urdf")
+            require_file(LAIKAGO_URDF, "Laikago 模型 laikago_toes.urdf")
+            p.setAdditionalSearchPath(str(PYBULLET_DATA_DIR))
+            print("PyBullet 数据目录:", PYBULLET_DATA_DIR)
 
             p.setGravity(0, 0, -9.8)
             p.setTimeStep(1.0 / 240.0)
             p.setRealTimeSimulation(0)
 
-            plane_id = p.loadURDF("plane.urdf")
+            plane_id = p.loadURDF(str(PLANE_URDF))
 
             p.changeDynamics(
                 plane_id,
@@ -112,7 +132,7 @@ class RobotController:
             )
 
             self.robot_id = p.loadURDF(
-                r"C:\pybullet_data\laikago\laikago_toes.urdf",
+                str(LAIKAGO_URDF),
                 basePosition=[0, 0, 0.50],
                 baseOrientation=orientation,
                 useFixedBase=False
@@ -121,12 +141,13 @@ class RobotController:
             if self.robot_id < 0:
                 raise RuntimeError("Laikago 加载失败")
 
-            p.resetDebugVisualizerCamera(
-                cameraDistance=2.5,
-                cameraYaw=45,
-                cameraPitch=-20,
-                cameraTargetPosition=[0, 0, 0.3]
-            )
+            if use_gui:
+                p.resetDebugVisualizerCamera(
+                    cameraDistance=2.5,
+                    cameraYaw=45,
+                    cameraPitch=-20,
+                    cameraTargetPosition=[0, 0, 0.3]
+                )
 
             self._initialize_joints()
 

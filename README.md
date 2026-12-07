@@ -54,8 +54,6 @@ git clone https://github.com/wt-11-22/AI-Virtual-Robot-Assistant.git
 cd AI-Virtual-Robot-Assistant
 ```
 
-Replace `YOUR_USERNAME` with your GitHub username.
-
 ### 2. Create a Python Virtual Environment
 
 ```bash
@@ -119,21 +117,41 @@ The camera version provides the same basic robot movement control, with addition
 | S | Move Backward |
 | A | Turn Left |
 | D | Turn Right |
+| Q | Spin in Place (Left) |
+| E | Spin in Place (Right) |
 | Space | Stop and Return to Standing Posture |
+| ESC | Exit Simulation |
 
-## Robot Model
+## Robot Model and Resource Paths
 
-The current robot simulation uses the Laikago URDF model provided by PyBullet.
+The simulation uses the Laikago URDF model provided by PyBullet. Resource paths are resolved centrally by `config.py`, in this order:
 
-The current development environment uses the following model path:
+1. `ROBOT_*` environment variables
+2. Resources bundled with the project (`assets/`, `vision/models/`)
+3. Legacy Windows paths (`C:\pybullet_data`, `C:\robot_assets`)
+4. The `pybullet_data` package directory
 
-```text
-C:\pybullet_data\laikago\laikago_toes.urdf
+| Environment variable | Resource | Default |
+|---|---|---|
+| `ROBOT_PYBULLET_DATA` | PyBullet data directory | `C:\pybullet_data` or `pybullet_data.getDataPath()` |
+| `ROBOT_PLANE_URDF` | Ground model | `plane.urdf` in the data directory |
+| `ROBOT_LAIKAGO_URDF` | Laikago model | `laikago/laikago_toes.urdf` in the data directory |
+| `ROBOT_PLANT_MODEL` | Plant mesh | `assets/plant/plant_pybullet.obj` |
+| `ROBOT_YOLO_MODEL` | YOLO ONNX model | `vision/models/yolov8n.onnx` |
+| `ROBOT_ASSET_CACHE` | ASCII cache for PyBullet meshes | `C:\Users\Public\AI-Virtual-Robot-Assistant` |
+
+**Note:** On Windows, PyBullet cannot load meshes from paths containing non-ASCII characters (for example a Chinese username in the path). `config.py` automatically copies the plant mesh and its textures to an ASCII-only cache directory before loading. Set `ROBOT_ASSET_CACHE` to change that directory.
+
+Example (PowerShell):
+
+```powershell
+$env:ROBOT_LAIKAGO_URDF = "D:\robot\laikago_toes.urdf"
+python main.py
 ```
 
-Make sure the required PyBullet data resources are available on your computer.
+Run `python -c "import config; print(config.describe())"` to see the resolved paths.
 
-**Note:** The current implementation uses an absolute Windows path. A more configurable robot model path will be introduced in a future update.
+Set `ROBOT_GUI=0` to run PyBullet in DIRECT mode without a GUI window (useful for automated tests).
 
 ## Project Structure
 
@@ -141,7 +159,7 @@ Make sure the required PyBullet data resources are available on your computer.
 AI-Virtual-Robot-Assistant/
 │
 ├── assets/
-│   └── plant/
+│   └── plant/                  # 3D plant model and textures
 │       ├── material.mtl
 │       ├── material_0.png
 │       ├── material_1.png
@@ -149,16 +167,23 @@ AI-Virtual-Robot-Assistant/
 │       ├── plant.obj
 │       └── plant_pybullet.obj
 │
+├── robot/
+│   ├── robot_controller.py     # Locomotion / IK / standing
+│   └── keyboard_controller.py  # Unified keyboard interface
+│
 ├── simulation/
-│   ├── camera.py
-│   └── inspect_robot_links.py
+│   ├── camera.py               # Simulation + camera + YOLO
+│   └── inspect_robot_links.py  # Print robot link and joint info
 │
 ├── vision/
 │   ├── models/
 │   │   └── yolov8n.onnx
-│   └── object_detection.py
+│   └── object_detection.py     # Shared YOLO helpers
 │
+├── config.py                   # Centralized resource paths
 ├── main.py
+├── test_robot_controller.py    # Manual keyboard demo
+├── main_backup.py              # Legacy monolithic backup (not maintained)
 ├── requirements.txt
 ├── README.md
 └── .gitignore
@@ -216,7 +241,7 @@ Let's work together to make this virtual robot dog smarter and more capable!
 
 ## License
 
-The project license will be determined before the official public release.
+Released under the [MIT License](LICENSE).
 
 ## Project Information
 
@@ -278,11 +303,9 @@ The project license will be determined before the official public release.
 ### 1. 克隆项目仓库
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/AI-Virtual-Robot-Assistant.git
+git clone https://github.com/wt-11-22/AI-Virtual-Robot-Assistant.git
 cd AI-Virtual-Robot-Assistant
 ```
-
-将 `YOUR_USERNAME` 替换为你自己的 GitHub 用户名。
 
 ### 2. 创建 Python 虚拟环境
 
@@ -347,21 +370,41 @@ python simulation/camera.py
 | S | 向后移动 |
 | A | 向左转向 |
 | D | 向右转向 |
+| Q | 原地左旋 |
+| E | 原地右旋 |
 | Space | 停止运动并恢复站立姿态 |
+| ESC | 退出仿真 |
 
-## 机器人模型
+## 机器人模型与资源路径
 
-当前项目使用 PyBullet 提供的 Laikago URDF 机器人模型。
+项目使用 PyBullet 提供的 Laikago URDF 机器人模型。所有资源路径由 `config.py` 统一解析，优先级如下：
 
-当前开发环境中的模型路径为：
+1. `ROBOT_*` 环境变量
+2. 项目自带资源目录（`assets/`、`vision/models/`）
+3. 历史 Windows 路径（`C:\pybullet_data`、`C:\robot_assets`）
+4. `pybullet_data` 包自带目录
 
-```text
-C:\pybullet_data\laikago\laikago_toes.urdf
+| 环境变量 | 对应资源 | 默认值 |
+|---|---|---|
+| `ROBOT_PYBULLET_DATA` | PyBullet 数据目录 | `C:\pybullet_data` 或 `pybullet_data.getDataPath()` |
+| `ROBOT_PLANE_URDF` | 地面模型 | 数据目录下的 `plane.urdf` |
+| `ROBOT_LAIKAGO_URDF` | Laikago 模型 | 数据目录下的 `laikago/laikago_toes.urdf` |
+| `ROBOT_PLANT_MODEL` | 盆栽模型 | `assets/plant/plant_pybullet.obj` |
+| `ROBOT_YOLO_MODEL` | YOLO ONNX 模型 | `vision/models/yolov8n.onnx` |
+| `ROBOT_ASSET_CACHE` | PyBullet 网格的英文路径缓存目录 | `C:\Users\Public\AI-Virtual-Robot-Assistant` |
+
+**注意：** Windows 版 PyBullet 无法读取含中文等非 ASCII 字符路径下的网格文件（例如用户名含中文）。`config.py` 会自动把盆栽模型及其贴图复制到纯英文缓存目录后再加载，可通过 `ROBOT_ASSET_CACHE` 修改该目录。
+
+示例（PowerShell）：
+
+```powershell
+$env:ROBOT_LAIKAGO_URDF = "D:\robot\laikago_toes.urdf"
+python main.py
 ```
 
-请确保电脑上已经具备相应的 PyBullet 数据资源，并且该文件存在。
+运行 `python -c "import config; print(config.describe())"` 可以查看当前解析到的路径。
 
-**注意：** 当前版本使用 Windows 绝对路径，后续计划改为更加灵活的模型路径配置方式。
+设置 `ROBOT_GUI=0` 可使用 PyBullet 的 DIRECT 模式运行（无图形窗口），适合自动化测试。
 
 ## 项目目录结构
 
@@ -369,7 +412,7 @@ C:\pybullet_data\laikago\laikago_toes.urdf
 AI-Virtual-Robot-Assistant/
 │
 ├── assets/
-│   └── plant/
+│   └── plant/                  # 盆栽 3D 模型与贴图
 │       ├── material.mtl
 │       ├── material_0.png
 │       ├── material_1.png
@@ -377,16 +420,23 @@ AI-Virtual-Robot-Assistant/
 │       ├── plant.obj
 │       └── plant_pybullet.obj
 │
+├── robot/
+│   ├── robot_controller.py     # 运动控制 / 逆运动学 / 站立
+│   └── keyboard_controller.py  # 统一键盘接口
+│
 ├── simulation/
-│   ├── camera.py
-│   └── inspect_robot_links.py
+│   ├── camera.py               # 仿真 + 摄像头 + YOLO
+│   └── inspect_robot_links.py  # 打印关节与连杆信息
 │
 ├── vision/
 │   ├── models/
 │   │   └── yolov8n.onnx
-│   └── object_detection.py
+│   └── object_detection.py     # 可复用的 YOLO 检测模块
 │
+├── config.py                   # 资源路径统一配置
 ├── main.py
+├── test_robot_controller.py    # 键盘控制测试脚本
+├── main_backup.py              # 旧版单体备份（不再维护）
 ├── requirements.txt
 ├── README.md
 └── .gitignore
@@ -444,7 +494,7 @@ AI-Virtual-Robot-Assistant/
 
 ## 开源许可证
 
-项目将在正式公开发布前确定开源许可证。
+项目采用 [MIT 许可证](LICENSE)。
 
 ## 项目信息
 

@@ -1,31 +1,48 @@
 
+import sys
+from pathlib import Path
+
 import pybullet as p
-import pybullet_data
 import time
-import math
+
+# 直接运行本脚本时也能导入项目根目录的 config
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from config import (
+    LAIKAGO_URDF,
+    PLANE_URDF,
+    PYBULLET_DATA_DIR,
+    USE_GUI,
+    require_file,
+)
 
 # ==========================================
 # 1. 创建 PyBullet 仿真环境
 # ==========================================
 
-physics_client = p.connect(p.GUI)
+physics_client = p.connect(
+    p.GUI if USE_GUI else p.DIRECT
+)
 
-p.setAdditionalSearchPath(pybullet_data.getDataPath())
-p.setAdditionalSearchPath(r"C:\pybullet_data")
+require_file(PLANE_URDF, "地面模型 plane.urdf")
+require_file(LAIKAGO_URDF, "Laikago 模型 laikago_toes.urdf")
+p.setAdditionalSearchPath(str(PYBULLET_DATA_DIR))
 
 p.setGravity(0, 0, -9.8)
 p.setTimeStep(1.0 / 240.0)
 p.setRealTimeSimulation(0)
 
 # 加载地面
-plane = p.loadURDF("plane.urdf")
+plane = p.loadURDF(str(PLANE_URDF))
 
 # ==========================================
 # 2. 加载与 main.py 相同的 Laikago 模型
 # ==========================================
 
 robot = p.loadURDF(
-    r"C:\pybullet_data\laikago\laikago_toes.urdf",
+    str(LAIKAGO_URDF),
     basePosition=[0, 0, 0.50],
     baseOrientation=p.getQuaternionFromEuler(
         [1.5707963, 0, 0]
