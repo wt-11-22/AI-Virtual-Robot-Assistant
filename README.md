@@ -39,7 +39,8 @@ The project is currently under active development. The current implementation in
 ## Requirements
 
 - Operating System: Windows
-- Python: 3.8
+- Python: 3.10+
+- Note: pinned dependencies require NumPy 2.x (needed by opencv-python 5.1.0.95 on Python 3.9+).
 - Physics Simulation: PyBullet
 - Computer Vision: OpenCV
 - Numerical Computing: NumPy
@@ -183,7 +184,6 @@ AI-Virtual-Robot-Assistant/
 ├── config.py                   # Centralized resource paths
 ├── main.py
 ├── test_robot_controller.py    # Manual keyboard demo
-├── main_backup.py              # Legacy monolithic backup (not maintained)
 ├── requirements.txt
 ├── README.md
 └── .gitignore
@@ -292,7 +292,8 @@ Released under the [MIT License](LICENSE).
 ## 环境要求
 
 - 操作系统：Windows
-- Python：3.8
+- Python：3.10+
+- 说明：依赖锁定版本要求 NumPy 2.x（Python 3.9+ 下 opencv-python 5.1.0.95 需要 NumPy 2.x）。
 - 物理仿真：PyBullet
 - 计算机视觉：OpenCV
 - 数值计算：NumPy
@@ -436,7 +437,6 @@ AI-Virtual-Robot-Assistant/
 ├── config.py                   # 资源路径统一配置
 ├── main.py
 ├── test_robot_controller.py    # 键盘控制测试脚本
-├── main_backup.py              # 旧版单体备份（不再维护）
 ├── requirements.txt
 ├── README.md
 └── .gitignore
