@@ -12,7 +12,23 @@
 from pathlib import Path
 import os
 import shutil
+import sys
 
+
+def _configure_stdio():
+    """确保中文提示在英文 Windows 的 cp1252 控制台也能输出而不崩溃。"""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            if (stream.encoding or "").lower().replace("-", "") != "utf8":
+                reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError):
+            pass
+
+
+_configure_stdio()
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 
