@@ -73,6 +73,14 @@ Activate the environment in Windows PowerShell:
 python -m pip install -r requirements.txt
 ```
 
+### 4. Run Automated Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The unit tests use lightweight stubs and require no PyBullet installation or GUI window.
+
 ## Usage
 
 The project currently provides two runnable simulation programs. Both programs support robot movement control.
@@ -184,6 +192,7 @@ AI-Virtual-Robot-Assistant/
 ├── config.py                   # Centralized resource paths
 ├── main.py
 ├── test_robot_controller.py    # Manual keyboard demo
+├── tests/                      # Automated unit tests（自动化测试）
 ├── requirements.txt
 ├── README.md
 └── .gitignore
@@ -325,6 +334,14 @@ python -m venv .venv
 ```bash
 python -m pip install -r requirements.txt
 ```
+
+### 4. 运行自动化测试
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+测试使用轻量桩模块，无需安装 PyBullet 或打开图形界面。
 
 ## 运行项目
 
