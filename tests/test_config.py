@@ -53,6 +53,15 @@ class ConfigTests(unittest.TestCase):
                 os.environ["ROBOT_GUI"] = original
             importlib.reload(config)
 
+    def test_configure_stdio_reconfigures_non_utf8_stream(self):
+        stream = mock.Mock()
+        stream.encoding = "cp1252"
+        with mock.patch.object(config.sys, "stdout", stream):
+            config._configure_stdio()
+        stream.reconfigure.assert_called_once_with(
+            encoding="utf-8", errors="replace"
+        )
+
     def test_describe_lists_key_paths(self):
         text = config.describe()
         for keyword in ("项目根目录", "地面模型", "Laikago 模型", "YOLO 模型", "显示模式"):
